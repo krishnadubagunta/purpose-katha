@@ -1,0 +1,62 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    --background: 46 36% 97%;
+    --foreground: 224 10% 12%;
+    --card: 0 0% 100%;
+    --card-foreground: 224 10% 12%;
+    --primary: 191 92% 36%;
+    --primary-foreground: 210 40% 98%;
+    --secondary: 220 14% 94%;
+    --secondary-foreground: 224 10% 14%;
+    --muted: 220 14% 94%;
+    --muted-foreground: 220 9% 46%;
+    --accent: 189 81% 90%;
+    --accent-foreground: 192 83% 19%;
+    --destructive: 0 84% 60%;
+    --destructive-foreground: 0 0% 98%;
+    --border: 220 13% 88%;
+    --input: 220 13% 88%;
+    --ring: 191 92% 36%;
+    --radius: 0.9rem;
+  }
+
+  .dark {
+    --background: 220 14% 8%;
+    --foreground: 210 40% 98%;
+    --card: 220 14% 11%;
+    --card-foreground: 210 40% 98%;
+    --primary: 191 92% 46%;
+    --primary-foreground: 220 20% 10%;
+    --secondary: 220 16% 17%;
+    --secondary-foreground: 210 40% 98%;
+    --muted: 220 16% 17%;
+    --muted-foreground: 215 20% 72%;
+    --accent: 191 64% 21%;
+    --accent-foreground: 210 40% 98%;
+    --destructive: 0 63% 31%;
+    --destructive-foreground: 210 40% 98%;
+    --border: 220 15% 24%;
+    --input: 220 15% 24%;
+    --ring: 191 92% 46%;
+  }
+
+  * {
+    @apply border-border;
+  }
+
+  html,
+  body,
+  #root {
+    min-height: 100%;
+  }
+
+  body {
+    @apply bg-background text-foreground;
+    margin: 0;
+    font-family: 'Space Grotesk', 'Avenir Next', 'Segoe UI', sans-serif;
+  }
+}

@@ -12,6 +12,11 @@ const envSchema = z.object({
   LLAMA_BASE_URL: z.string().url().default('http://127.0.0.1:9000'),
   LLAMA_MODEL: z.string().min(1).default('local-model'),
   LLAMA_TEMPERATURE: z.coerce.number().min(0).max(2).default(0.3),
+  OPEN_AI_KEY: z.string().min(1).optional(),
+  OPENROUTER_BASE_URL: z.string().url().default('https://openrouter.ai/api/v1'),
+  OPENROUTER_MODEL: z.string().min(1).default('openai/gpt-4o-mini'),
+  OPENROUTER_SITE_URL: z.string().url().optional(),
+  OPENROUTER_APP_NAME: z.string().min(1).optional(),
   SUMMARY_PROMPT_FILE: z.string().min(1).default('/Volumes/Projects/purposeai/prompts/summaryai.md'),
   BITE_PROMPT_FILE: z.string().min(1).default('/Volumes/Projects/purposeai/prompts/biteai.md')
 });

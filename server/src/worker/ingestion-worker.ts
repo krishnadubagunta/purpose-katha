@@ -1,9 +1,12 @@
-import { unlink } from 'node:fs/promises';
-import { IngestionStore } from '../db/store.js';
-import { parseWithKatha } from '../services/katha.js';
-import { generateWithLlama } from '../services/llama.js';
-import { loadPrompts } from '../services/prompts.js';
-import type { IngestionRecord } from '../types/ingestion.js';
+import { unlink } from "node:fs/promises";
+import { IngestionStore } from "../db/store.js";
+import { parseWithKatha } from "../services/katha.js";
+import {
+  generateWithLlama,
+  generateWithOpenRouter,
+} from "../services/llama.js";
+import { loadPrompts } from "../services/prompts.js";
+import type { IngestionRecord } from "../types/ingestion.js";
 
 type ParsedContentBlock = Record<string, unknown>;
 type ParsedContentValue = string | ParsedContentBlock[];
@@ -13,7 +16,7 @@ type ParsedSection = {
   children?: unknown;
 };
 
-type GeneratedContentKind = 'heading' | 'paragraph' | 'list' | 'quote';
+type GeneratedContentKind = "heading" | "paragraph" | "list" | "quote";
 type GeneratedContentBlock = {
   kind: GeneratedContentKind;
   content: string | null;
@@ -21,20 +24,39 @@ type GeneratedContentBlock = {
   level: number | null;
 };
 
-const SKIPPED_SECTION_TITLES = new Set(['COVER', 'TITLE PAGE', 'COPYRIGHT', 'CONTENTS']);
-const GENERATED_CONTENT_KINDS = new Set<GeneratedContentKind>(['heading', 'paragraph', 'list', 'quote']);
+const SKIPPED_SECTION_TITLES = new Set([
+  "COVER",
+  "TITLE PAGE",
+  "COPYRIGHT",
+  "CONTENTS",
+]);
+const GENERATED_CONTENT_KINDS = new Set<GeneratedContentKind>([
+  "heading",
+  "paragraph",
+  "list",
+  "quote",
+]);
 
 const isSkippedSectionTitle = (title: unknown): boolean => {
-  return typeof title === 'string' && SKIPPED_SECTION_TITLES.has(title.trim().toUpperCase());
+  return (
+    typeof title === "string" &&
+    SKIPPED_SECTION_TITLES.has(title.trim().toUpperCase())
+  );
 };
 
-const extractContentMap = (parsed: unknown): Record<string, ParsedContentValue> => {
-  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+const extractContentMap = (
+  parsed: unknown,
+): Record<string, ParsedContentValue> => {
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
     return {};
   }
 
   const document = parsed as { content?: unknown; toc?: unknown };
-  if (!document.content || typeof document.content !== 'object' || Array.isArray(document.content)) {
+  if (
+    !document.content ||
+    typeof document.content !== "object" ||
+    Array.isArray(document.content)
+  ) {
     return {};
   }
 
@@ -48,16 +70,19 @@ const extractContentMap = (parsed: unknown): Record<string, ParsedContentValue> 
 
   const visitSections = (sections: unknown[]): void => {
     for (const section of sections) {
-      if (!section || typeof section !== 'object' || Array.isArray(section)) {
+      if (!section || typeof section !== "object" || Array.isArray(section)) {
         continue;
       }
 
       const parsedSection = section as ParsedSection;
       if (!isSkippedSectionTitle(parsedSection.title)) {
         const contentRef = parsedSection.content_ref;
-        if (typeof contentRef === 'number' || typeof contentRef === 'string') {
+        if (typeof contentRef === "number" || typeof contentRef === "string") {
           const contentKey = String(contentRef);
-          if (!seenContentKeys.has(contentKey) && contentKey in contentEntries) {
+          if (
+            !seenContentKeys.has(contentKey) &&
+            contentKey in contentEntries
+          ) {
             contentKeysInOrder.push(contentKey);
             seenContentKeys.add(contentKey);
           }
@@ -75,14 +100,15 @@ const extractContentMap = (parsed: unknown): Record<string, ParsedContentValue> 
   const result: Record<string, ParsedContentValue> = {};
   for (const contentKey of contentKeysInOrder) {
     const value = contentEntries[contentKey];
-    if (typeof value === 'string') {
+    if (typeof value === "string") {
       result[contentKey] = value;
       continue;
     }
 
     if (Array.isArray(value)) {
       result[contentKey] = value.filter(
-        (entry): entry is ParsedContentBlock => Boolean(entry) && typeof entry === 'object' && !Array.isArray(entry)
+        (entry): entry is ParsedContentBlock =>
+          Boolean(entry) && typeof entry === "object" && !Array.isArray(entry),
       );
     }
   }
@@ -91,7 +117,7 @@ const extractContentMap = (parsed: unknown): Record<string, ParsedContentValue> 
 };
 
 const contentValueForGeneration = (value: ParsedContentValue): string => {
-  if (typeof value === 'string') {
+  if (typeof value === "string") {
     return value;
   }
 
@@ -99,43 +125,56 @@ const contentValueForGeneration = (value: ParsedContentValue): string => {
 };
 
 const parseGeneratedContent = (raw: string): GeneratedContentBlock[] => {
-  const normalized = raw.replace(/<think>[\s\S]*?<\/think>/gi, '').trim();
+  const normalized = raw.replace(/<think>[\s\S]*?<\/think>/gi, "").trim();
 
   let parsed: unknown;
   try {
     parsed = JSON.parse(normalized);
   } catch {
-    throw new Error('generated content is not valid JSON');
+    throw new Error("generated content is not valid JSON");
   }
 
   if (!Array.isArray(parsed)) {
-    throw new Error('generated content must be a JSON array');
+    throw new Error("generated content must be a JSON array");
   }
 
   return parsed.map((entry, index) => {
-    if (!entry || typeof entry !== 'object' || Array.isArray(entry)) {
+    if (!entry || typeof entry !== "object" || Array.isArray(entry)) {
       throw new Error(`generated content block ${index} must be an object`);
     }
 
     const block = entry as Record<string, unknown>;
     const kind = block.kind;
-    if (typeof kind !== 'string' || !GENERATED_CONTENT_KINDS.has(kind as GeneratedContentKind)) {
+    if (
+      typeof kind !== "string" ||
+      !GENERATED_CONTENT_KINDS.has(kind as GeneratedContentKind)
+    ) {
       throw new Error(`generated content block ${index} has invalid kind`);
     }
 
     const content = block.content;
-    if (content !== null && typeof content !== 'string') {
+    if (content !== null && typeof content !== "string") {
       throw new Error(`generated content block ${index} has invalid content`);
     }
 
     const items = block.items;
-    if (!Array.isArray(items) || items.some((item) => typeof item !== 'string')) {
+    if (
+      !Array.isArray(items) ||
+      items.some((item) => typeof item !== "string")
+    ) {
       throw new Error(`generated content block ${index} has invalid items`);
     }
 
     const normalizedItems = items as string[];
     const rawLevel = block.level;
-    const level = rawLevel === null ? null : typeof rawLevel === 'number' && Number.isInteger(rawLevel) && rawLevel >= 1 ? rawLevel : undefined;
+    const level =
+      rawLevel === null
+        ? null
+        : typeof rawLevel === "number" &&
+            Number.isInteger(rawLevel) &&
+            rawLevel >= 1
+          ? rawLevel
+          : undefined;
     if (level === undefined) {
       throw new Error(`generated content block ${index} has invalid level`);
     }
@@ -144,7 +183,7 @@ const parseGeneratedContent = (raw: string): GeneratedContentBlock[] => {
       kind: kind as GeneratedContentKind,
       content,
       items: normalizedItems,
-      level
+      level,
     };
   });
 };
@@ -157,7 +196,7 @@ export class IngestionWorker {
   constructor(private readonly store: IngestionStore) {}
 
   async bootstrap(): Promise<void> {
-    const pending = await this.store.findByStatuses(['queued', 'processing']);
+    const pending = await this.store.findByStatuses(["queued", "processing"]);
     for (const ingestion of pending) {
       this.enqueue(ingestion.id);
     }
@@ -203,7 +242,7 @@ export class IngestionWorker {
     }
 
     try {
-      await this.store.updateStatus(ingestionId, 'processing');
+      await this.store.updateStatus(ingestionId, "processing");
 
       const parsed = await parseWithKatha(ingestion.filePath);
       const parsedJson = JSON.stringify(parsed);
@@ -211,11 +250,11 @@ export class IngestionWorker {
 
       const contentMap = extractContentMap(parsed);
       if (Object.keys(contentMap).length === 0) {
-        throw new Error('parsed document content map is empty');
+        throw new Error("parsed document content map is empty");
       }
 
       await this.deleteTempFile(ingestion);
-      await this.store.updateStatus(ingestionId, 'parsed');
+      await this.store.updateStatus(ingestionId, "parsed");
 
       const prompts = await loadPrompts();
 
@@ -225,27 +264,42 @@ export class IngestionWorker {
       for (const [contentKey, contentValue] of Object.entries(contentMap)) {
         const promptInput = contentValueForGeneration(contentValue);
 
-        const abridged = parseGeneratedContent(await generateWithLlama(prompts.summary, promptInput));
-        await this.store.storeGeneratedContentByKey(ingestionId, 'abridged', contentKey, JSON.stringify(abridged));
+        const abridged = parseGeneratedContent(
+          await generateWithOpenRouter(prompts.summary, promptInput),
+        );
+        await this.store.storeGeneratedContentByKey(
+          ingestionId,
+          "abridged",
+          contentKey,
+          JSON.stringify(abridged),
+        );
 
         if (!abridgedReady) {
-          await this.store.updateStatus(ingestionId, 'abridged_ready');
+          await this.store.updateStatus(ingestionId, "abridged_ready");
           abridgedReady = true;
         }
 
-        const bitesize = parseGeneratedContent(await generateWithLlama(prompts.bite, promptInput));
-        await this.store.storeGeneratedContentByKey(ingestionId, 'bitesize', contentKey, JSON.stringify(bitesize));
+        const bitesize = parseGeneratedContent(
+          await generateWithOpenRouter(prompts.bite, promptInput),
+        );
+        await this.store.storeGeneratedContentByKey(
+          ingestionId,
+          "bitesize",
+          contentKey,
+          JSON.stringify(bitesize),
+        );
 
         if (!bitesizeReady) {
-          await this.store.updateStatus(ingestionId, 'bitesize_ready');
+          await this.store.updateStatus(ingestionId, "bitesize_ready");
           bitesizeReady = true;
         }
       }
 
-      await this.store.updateStatus(ingestionId, 'completed');
+      await this.store.updateStatus(ingestionId, "completed");
     } catch (error) {
-      const message = error instanceof Error ? error.message : 'unknown ingestion failure';
-      await this.store.updateStatus(ingestionId, 'failed', message);
+      const message =
+        error instanceof Error ? error.message : "unknown ingestion failure";
+      await this.store.updateStatus(ingestionId, "failed", message);
       await this.deleteTempFile(ingestion);
     }
   }

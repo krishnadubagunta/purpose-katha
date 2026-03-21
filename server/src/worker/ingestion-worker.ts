@@ -125,11 +125,20 @@ const contentValueForGeneration = (value: ParsedContentValue): string => {
 };
 
 const parseGeneratedContent = (raw: string): GeneratedContentBlock[] => {
-  const normalized = raw.replace(/<think>[\s\S]*?<\/think>/gi, "").trim();
+  const normalized = raw
+    .replace(/<think>[\s\S]*?<\/think>/gi, "")
+    .replace(/```(?:json)?/gi, "")
+    .trim();
+
+  const start = normalized.indexOf("[");
+  const end = normalized.lastIndexOf("]");
+  if (start === -1 || end === -1 || end < start) {
+    throw new Error("generated content is not valid JSON");
+  }
 
   let parsed: unknown;
   try {
-    parsed = JSON.parse(normalized);
+    parsed = JSON.parse(normalized.slice(start, end + 1));
   } catch {
     throw new Error("generated content is not valid JSON");
   }
@@ -157,17 +166,17 @@ const parseGeneratedContent = (raw: string): GeneratedContentBlock[] => {
       throw new Error(`generated content block ${index} has invalid content`);
     }
 
-    const items = block.items;
+    let items = block.items;
     if (
       !Array.isArray(items) ||
       items.some((item) => typeof item !== "string")
     ) {
-      throw new Error(`generated content block ${index} has invalid items`);
+      items = [] as string[];
     }
 
     const normalizedItems = items as string[];
     const rawLevel = block.level;
-    const level =
+    let level =
       rawLevel === null
         ? null
         : typeof rawLevel === "number" &&
@@ -176,7 +185,7 @@ const parseGeneratedContent = (raw: string): GeneratedContentBlock[] => {
           ? rawLevel
           : undefined;
     if (level === undefined) {
-      throw new Error(`generated content block ${index} has invalid level`);
+      level = 1;
     }
 
     return {
@@ -265,7 +274,7 @@ export class IngestionWorker {
         const promptInput = contentValueForGeneration(contentValue);
 
         const abridged = parseGeneratedContent(
-          await generateWithOpenRouter(prompts.summary, promptInput),
+          await generateWithLlama(prompts.summary, promptInput),
         );
         await this.store.storeGeneratedContentByKey(
           ingestionId,
@@ -280,7 +289,7 @@ export class IngestionWorker {
         }
 
         const bitesize = parseGeneratedContent(
-          await generateWithOpenRouter(prompts.bite, promptInput),
+          await generateWithLlama(prompts.bite, promptInput),
         );
         await this.store.storeGeneratedContentByKey(
           ingestionId,

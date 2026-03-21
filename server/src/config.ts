@@ -2,10 +2,15 @@ import 'dotenv/config';
 import path from 'node:path';
 import { z } from 'zod';
 
+const serverRoot = process.cwd();
+const repoRoot = path.resolve(serverRoot, '..');
+const defaultSummaryPromptFile = path.join(repoRoot, 'prompts', 'summaryai.md');
+const defaultBitePromptFile = path.join(repoRoot, 'prompts', 'biteai.md');
+
 const envSchema = z.object({
   PORT: z.coerce.number().int().positive().default(3000),
   KATHA_CLI_PATH: z.string().min(1).default('/Volumes/Projects/katha/target/debug/katha'),
-  UPLOAD_DIR: z.string().min(1).default(path.resolve(process.cwd(), 'uploads')),
+  UPLOAD_DIR: z.string().min(1).default(path.resolve(serverRoot, 'uploads')),
   MAX_UPLOAD_BYTES: z.coerce.number().int().positive().default(50 * 1024 * 1024),
   FALKOR_REDIS_URL: z.string().url().default('redis://127.0.0.1:6379'),
   FALKOR_GRAPH_NAME: z.string().min(1).default('purposeai'),
@@ -17,8 +22,8 @@ const envSchema = z.object({
   OPENROUTER_MODEL: z.string().min(1).default('openai/gpt-4o-mini'),
   OPENROUTER_SITE_URL: z.string().url().optional(),
   OPENROUTER_APP_NAME: z.string().min(1).optional(),
-  SUMMARY_PROMPT_FILE: z.string().min(1).default('/Volumes/Projects/purposeai/prompts/summaryai.md'),
-  BITE_PROMPT_FILE: z.string().min(1).default('/Volumes/Projects/purposeai/prompts/biteai.md')
+  SUMMARY_PROMPT_FILE: z.string().min(1).default(defaultSummaryPromptFile),
+  BITE_PROMPT_FILE: z.string().min(1).default(defaultBitePromptFile)
 });
 
 export const config = envSchema.parse(process.env);

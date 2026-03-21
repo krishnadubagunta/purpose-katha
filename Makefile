@@ -1,4 +1,12 @@
-.PHONY: build build-client build-server run run-client run-server
+.PHONY: install install-server install-client build build-client build-server run run-client run-server
+
+install: install-server install-client
+
+install-server:
+	cd server && npm install
+
+install-client:
+	cd client && npm install
 
 build: build-client build-server
 

@@ -1,5 +1,5 @@
-import { readFile } from 'node:fs/promises';
-import { config } from '../config.js';
+import { readFile } from "node:fs/promises";
+import { config } from "../config.js";
 
 interface LoadedPrompts {
   summary: string;
@@ -17,19 +17,20 @@ export const loadPrompts = async (): Promise<LoadedPrompts> => {
   }
 
   const [summaryResult, biteResult] = await Promise.allSettled([
-    readFile(config.SUMMARY_PROMPT_FILE, 'utf8'),
-    readFile(config.BITE_PROMPT_FILE, 'utf8')
+    readFile(config.SUMMARY_PROMPT_FILE, "utf8"),
+    readFile(config.BITE_PROMPT_FILE, "utf8"),
   ]);
 
   loadedPrompts = {
     summary:
-      summaryResult.status === 'fulfilled' && summaryResult.value.trim().length > 0
+      summaryResult.status === "fulfilled" &&
+      summaryResult.value.trim().length > 0
         ? summaryResult.value
         : fallbackSummaryPrompt,
     bite:
-      biteResult.status === 'fulfilled' && biteResult.value.trim().length > 0
+      biteResult.status === "fulfilled" && biteResult.value.trim().length > 0
         ? biteResult.value
-        : fallbackBitePrompt
+        : fallbackBitePrompt,
   };
 
   return loadedPrompts;

@@ -137,6 +137,16 @@ export const getParsedDocument = async (store: IngestionStore, id: string): Prom
   return JSON.parse(parsed)
 }
 
+export const deleteIngestion = async (store: IngestionStore, id: string) => {
+  const ingestion = await store.getIngestion(id)
+  if (!ingestion) {
+    throw new ApiServiceError('ingestion not found', 'INGESTION_NOT_FOUND', 404)
+  }
+
+  await store.deleteIngestion(id)
+  return { deleted: true, ingestionId: id }
+}
+
 export const getGeneratedContent = async (store: IngestionStore, id: string, typeInput: string) => {
   const parsedType = generatedContentTypeSchema.safeParse(typeInput)
   if (!parsedType.success) {

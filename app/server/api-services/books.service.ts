@@ -1,6 +1,13 @@
 import { IngestionStore } from '../db/store'
 import { ApiServiceError } from '../errors'
 
+/**
+ * Process Layer — Books domain.
+ *
+ * Cross-domain calls (ingestion existence check) go through the tRPC
+ * experience layer via a server-side caller to enforce layer boundaries.
+ */
+
 type BookContentEntry = {
   contentKey: string
   body: string | Array<Record<string, unknown>>
@@ -142,6 +149,12 @@ const parseStoredContent = (bookContentJson: string, type: ReaderContentMode): B
   )
 }
 
+const getIngestionsCaller = async () => {
+  const { getServerCaller } = await import('../trpc/router')
+  const caller = await getServerCaller()
+  return caller.ingestions
+}
+
 export const getBookChapterWindow = async (
   store: IngestionStore,
   bookId: string,
@@ -149,10 +162,8 @@ export const getBookChapterWindow = async (
   windowInput: string | undefined,
   typeInput: string | undefined,
 ) => {
-  const ingestion = await store.getIngestion(bookId)
-  if (!ingestion) {
-    throw new ApiServiceError('book not found', 'BOOK_NOT_FOUND', 404)
-  }
+  // Cross-domain: verify book exists via ingestions experience layer
+  await getIngestionsCaller().then((ingestions) => ingestions.get({ id: bookId }))
 
   const type = parseContentMode(typeInput)
   const fullContentJson = await store.getBookContent(bookId, 'full')

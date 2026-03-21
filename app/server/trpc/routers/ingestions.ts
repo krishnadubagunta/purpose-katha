@@ -6,7 +6,14 @@ import {
   getParsedDocument,
   getGeneratedContent,
   requeueIngestion,
+  deleteIngestion,
 } from '../../api-services/ingestions.service'
+
+/**
+ * Experience Layer — Ingestions.
+ *
+ * Thin layer: input validation via Zod + delegation to the process layer.
+ */
 
 export const ingestionsRouter = router({
   list: publicProcedure.query(async ({ ctx }) => {
@@ -32,11 +39,6 @@ export const ingestionsRouter = router({
   }),
 
   delete: publicProcedure.input(z.object({ id: z.string().min(1) })).mutation(async ({ ctx, input }) => {
-    const ingestion = await ctx.store.getIngestion(input.id)
-    if (!ingestion) {
-      throw new (await import('../../errors')).ApiServiceError('ingestion not found', 'INGESTION_NOT_FOUND', 404)
-    }
-    await ctx.store.deleteIngestion(input.id)
-    return { deleted: true, ingestionId: input.id }
+    return deleteIngestion(ctx.store, input.id)
   }),
 })

@@ -212,7 +212,7 @@ export class IngestionStore {
       RETURN doc
     `)
     const docs = await cursor.all()
-    return docs.map((doc) => this.toIngestionRecord(doc))
+    return docs.map((doc: Record<string, unknown>) => this.toIngestionRecord(doc))
   }
 
   async updateStatus(id: string, status: IngestionStatus, error: string | null = null): Promise<void> {
@@ -234,7 +234,7 @@ export class IngestionStore {
       RETURN doc
     `)
     const docs = await cursor.all()
-    return docs.map((doc) => this.toIngestionRecord(doc))
+    return docs.map((doc: Record<string, unknown>) => this.toIngestionRecord(doc))
   }
 
   // ── Parsed Documents ──

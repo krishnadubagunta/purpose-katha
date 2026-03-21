@@ -1,30 +1,13 @@
-.PHONY: install install-server install-client build build-client build-server run run-client run-server
+.PHONY: install dev build start
 
-install: install-server install-client
+install:
+	npm install
 
-install-server:
-	cd server && npm install
+dev:
+	npm run dev
 
-install-client:
-	cd client && npm install
+build:
+	npm run build
 
-build: build-client build-server
-
-build-client:
-	cd client && npm run build
-
-build-server:
-	cd server && npm run build
-
-run-client:
-	cd client && npm run preview
-
-run-server:
-	cd server && npm run start
-
-run: build
-	@set -e; \
-	trap 'kill 0' INT TERM EXIT; \
-	$(MAKE) run-client & \
-	$(MAKE) run-server & \
-	wait
+start:
+	npm run start

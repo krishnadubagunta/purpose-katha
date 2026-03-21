@@ -3,3 +3,6 @@ db
 .codex*
 node_modules
 dist
+.output
+.vinxi
+uploads

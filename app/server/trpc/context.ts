@@ -1,11 +1,16 @@
 import { IngestionStore } from '../db/store'
 import { IngestionWorker } from '../worker/ingestion-worker'
 
-let initPromise: Promise<{ store: IngestionStore; worker: IngestionWorker }> | null = null
+type Singletons = { store: IngestionStore; worker: IngestionWorker }
 
-function initSingletons() {
-  if (!initPromise) {
-    initPromise = (async () => {
+declare global {
+  // eslint-disable-next-line no-var
+  var __ingestionSingletons: Promise<Singletons> | undefined
+}
+
+function initSingletons(): Promise<Singletons> {
+  if (!globalThis.__ingestionSingletons) {
+    globalThis.__ingestionSingletons = (async () => {
       const store = new IngestionStore()
       await store.connect()
       const worker = new IngestionWorker(store)
@@ -22,7 +27,7 @@ function initSingletons() {
       return { store, worker }
     })()
   }
-  return initPromise
+  return globalThis.__ingestionSingletons
 }
 
 export type Context = Awaited<ReturnType<typeof initSingletons>>

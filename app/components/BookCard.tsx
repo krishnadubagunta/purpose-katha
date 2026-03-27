@@ -7,7 +7,9 @@ export const BookCard = (props: {
   item: IngestionListItem
   onRead?: (bookId: string) => void
   onRetry?: (ingestionId: string) => void
+  onDelete?: (ingestionId: string) => void
   retryPending?: boolean
+  deletePending?: boolean
 }) => {
   const src = coverImageSrc(props.item.coverImage)
   const uiStatus = resolveUiBookStatus(props.item.status)
@@ -72,16 +74,47 @@ export const BookCard = (props: {
           </p>
         ) : null}
 
-        {props.item.status === 'failed' && props.onRetry ? (
-          <div className="mt-4">
-            <Button
-              className="h-8 rounded-lg bg-rose-600 px-3 text-xs font-semibold text-white hover:bg-rose-500"
-              disabled={props.retryPending}
-              onClick={() => props.onRetry?.(props.item.ingestionId)}
-              type="button"
-            >
-              {props.retryPending ? 'Retrying...' : 'Retry ingestion'}
-            </Button>
+        {(props.item.status === 'failed' && props.onRetry) || props.onDelete ? (
+          <div className="mt-4 flex items-center gap-2">
+            {props.item.status === 'failed' && props.onRetry ? (
+              <Button
+                className="h-8 rounded-lg bg-rose-600 px-3 text-xs font-semibold text-white hover:bg-rose-500"
+                disabled={props.retryPending}
+                onClick={() => props.onRetry?.(props.item.ingestionId)}
+                type="button"
+              >
+                {props.retryPending ? 'Retrying...' : 'Retry ingestion'}
+              </Button>
+            ) : null}
+            {props.onDelete ? (
+              <Button
+                className="ml-auto h-8 rounded-lg border border-zinc-300 bg-transparent px-3 text-xs font-semibold text-zinc-500 hover:border-rose-400 hover:text-rose-600 dark:border-zinc-600 dark:text-zinc-400 dark:hover:border-rose-500 dark:hover:text-rose-400"
+                disabled={props.deletePending}
+                onClick={() => {
+                  if (window.confirm(`Delete "${props.item.title}"? This cannot be undone.`)) {
+                    props.onDelete?.(props.item.ingestionId)
+                  }
+                }}
+                type="button"
+              >
+                {props.deletePending ? (
+                  'Deleting...'
+                ) : (
+                  <span className="flex items-center gap-1.5">
+                    <svg aria-hidden="true" className="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24">
+                      <path
+                        d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"
+                        stroke="currentColor"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        strokeWidth="2"
+                      />
+                    </svg>
+                    Delete
+                  </span>
+                )}
+              </Button>
+            ) : null}
           </div>
         ) : null}
       </CardContent>

@@ -44,7 +44,14 @@ function LibraryPage() {
 
   const requeueMutation = useMutation({
     mutationFn: (id: string) => trpcClient.ingestions.requeue.mutate({ id }),
-    onSuccess: async () => {
+    onSettled: async () => {
+      await queryClient.invalidateQueries({ queryKey: trpcOptions.ingestions.list.queryOptions().queryKey })
+    },
+  })
+
+  const deleteMutation = useMutation({
+    mutationFn: (id: string) => trpcClient.ingestions.delete.mutate({ id }),
+    onSettled: async () => {
       await queryClient.invalidateQueries({ queryKey: trpcOptions.ingestions.list.queryOptions().queryKey })
     },
   })
@@ -52,7 +59,9 @@ function LibraryPage() {
   const ingestionItems = ingestionQuery.data?.items ?? []
   const errorMessage = ingestionQuery.error instanceof Error ? ingestionQuery.error.message : null
   const requeueErrorMessage = requeueMutation.error instanceof Error ? requeueMutation.error.message : null
+  const deleteErrorMessage = deleteMutation.error instanceof Error ? deleteMutation.error.message : null
   const pendingRetryId = requeueMutation.isPending ? requeueMutation.variables : null
+  const pendingDeleteId = deleteMutation.isPending ? deleteMutation.variables : null
 
   return (
     <PageFrame>
@@ -71,6 +80,12 @@ function LibraryPage() {
           </p>
         ) : null}
 
+        {deleteErrorMessage ? (
+          <p className="mb-6 rounded-lg border border-rose-300 bg-rose-50 px-3 py-2 text-sm text-rose-700 dark:border-rose-500/30 dark:bg-rose-950/20 dark:text-rose-300">
+            {deleteErrorMessage}
+          </p>
+        ) : null}
+
         {ingestionItems.length > 0 ? (
           <section className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
             {ingestionItems.map((item) => (
@@ -81,7 +96,9 @@ function LibraryPage() {
                 onRetry={
                   retriesEnabled ? (ingestionId) => void requeueMutation.mutateAsync(ingestionId) : undefined
                 }
+                onDelete={(ingestionId) => void deleteMutation.mutateAsync(ingestionId)}
                 retryPending={pendingRetryId === item.ingestionId}
+                deletePending={pendingDeleteId === item.ingestionId}
               />
             ))}
           </section>

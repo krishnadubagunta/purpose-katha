@@ -15,6 +15,7 @@ const errorHandlingMiddleware = t.middleware(async ({ next }) => {
       const codeMap: Record<number, TRPCError['code']> = {
         404: 'NOT_FOUND',
         409: 'CONFLICT',
+        410: 'NOT_FOUND',
         413: 'PAYLOAD_TOO_LARGE',
       }
       throw new TRPCError({

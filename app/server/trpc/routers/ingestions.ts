@@ -35,7 +35,7 @@ export const ingestionsRouter = router({
     }),
 
   requeue: publicProcedure.input(z.object({ id: z.string().min(1) })).mutation(async ({ ctx, input }) => {
-    return requeueIngestion(ctx.store, ctx.worker, input.id)
+    return requeueIngestion(ctx.store, input.id)
   }),
 
   delete: publicProcedure.input(z.object({ id: z.string().min(1) })).mutation(async ({ ctx, input }) => {

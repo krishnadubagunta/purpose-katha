@@ -1,0 +1,34 @@
+services:
+  katha:
+    build:
+      context: .
+      args:
+        BASE_PATH: katha
+    container_name: katha
+    ports:
+      - "${KATHA_PORT:-3001}:3000"
+    environment:
+      BASE_PATH: katha
+      ARANGO_URL: http://arangodb:8529
+      ARANGO_DB_NAME: purpose
+      ARANGO_USERNAME: root
+      ARANGO_PASSWORD: ${ARANGO_ROOT_PASSWORD:-purpose}
+      CONSUL_URL: http://consul:8500
+      SERVICE_NAME: katha
+      SERVICE_HOST: katha
+      KATHA_CLI_PATH: /app/vendor/katha
+      LLAMA_BASE_URL: ${LLAMA_BASE_URL:-http://host.docker.internal:1234}
+      LLAMA_MODEL: ${LLAMA_MODEL:-deepseek/deepseek-r1-0528-qwen3-8b}
+      OPEN_AI_KEY: ${OPEN_AI_KEY:-}
+    volumes:
+      - katha_uploads:/app/uploads
+    networks:
+      - purpose-net
+    restart: unless-stopped
+
+volumes:
+  katha_uploads:
+
+networks:
+  purpose-net:
+    external: true

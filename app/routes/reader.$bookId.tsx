@@ -77,7 +77,7 @@ const getOrCreateReaderUserId = (): string => {
     return "reader-anonymous";
   }
 
-  const key = "purposeai.reader.user-id";
+  const key = "purpose-katha.reader.user-id";
   const existing = window.localStorage.getItem(key);
   if (existing) {
     return existing;

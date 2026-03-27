@@ -1,19 +1,18 @@
-import { constants as fsConstants } from 'node:fs'
-import { access, mkdir, writeFile } from 'node:fs/promises'
+import { mkdir, unlink, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { config } from '../config'
 import { IngestionStore } from '../db/store'
 import type { ContentType, IngestionRecord, IngestionStatus } from '../types/ingestion'
-import { IngestionWorker } from '../worker/ingestion-worker'
 import { ApiServiceError } from '../errors'
 import { generatedContentTypeSchema } from '../schemas/journey'
 import { buildIngestionListItems } from './ingestion-list.service'
+import { parseWithKatha } from '../services/katha'
+import { extractContentMap, enqueueChapterTasks, rebuildContentMap } from './processing.service'
 
 const allowedExtensions = new Set(['epub', 'pdf', 'docx'])
 
 export const queueIngestion = async (
   store: IngestionStore,
-  worker: IngestionWorker,
   fileInput: unknown,
 ): Promise<{
   ingestionId: string
@@ -62,18 +61,40 @@ export const queueIngestion = async (
   }
 
   await store.createIngestion(record)
-  worker.enqueue(ingestionId)
+
+  try {
+    await store.updateStatus(ingestionId, 'processing')
+
+    const parsed = await parseWithKatha(tempPath)
+    const parsedJson = JSON.stringify(parsed)
+    await store.storeParsedDocument(ingestionId, parsedJson)
+
+    const contentMap = extractContentMap(parsed)
+    const contentKeys = Object.keys(contentMap)
+    if (contentKeys.length === 0) {
+      throw new Error('parsed document content map is empty')
+    }
+
+    try { await unlink(tempPath) } catch { /* already removed */ }
+
+    await store.updateStatus(ingestionId, 'parsed')
+    await enqueueChapterTasks(store, ingestionId, contentKeys)
+  } catch (error) {
+    const message = error instanceof Error ? error.message : 'unknown ingestion failure'
+    try { await unlink(tempPath) } catch { /* already removed */ }
+    await store.updateStatus(ingestionId, 'failed', message)
+    throw new ApiServiceError(message, 'INGESTION_PARSE_FAILED')
+  }
 
   return {
     ingestionId,
     bookId: ingestionId,
-    status: 'queued',
+    status: 'parsed',
   }
 }
 
 export const requeueIngestion = async (
   store: IngestionStore,
-  worker: IngestionWorker,
   id: string,
 ): Promise<{
   ingestionId: string
@@ -89,13 +110,26 @@ export const requeueIngestion = async (
     throw new ApiServiceError('ingestion is already processing', 'INGESTION_ALREADY_PROCESSING', 409)
   }
 
-  await store.updateStatus(id, 'queued', null)
-  worker.enqueue(id)
+  const fullContentJson = await store.getBookContent(id, 'full')
+  if (!fullContentJson) {
+    await store.deleteIngestion(id)
+    throw new ApiServiceError(
+      'Source file is no longer available and no parsed content exists. The book has been removed.',
+      'INGESTION_NO_CONTENT',
+      410,
+    )
+  }
+
+  const contentMap = rebuildContentMap(fullContentJson)
+  const contentKeys = Object.keys(contentMap)
+
+  await store.updateStatus(id, 'parsed', null)
+  await enqueueChapterTasks(store, id, contentKeys)
 
   return {
     ingestionId: id,
     bookId: id,
-    status: 'queued',
+    status: 'parsed',
   }
 }
 

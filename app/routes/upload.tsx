@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { AppHeader } from '../components/AppHeader'
 import { PageFrame } from '../components/PageFrame'
+import { makeRoute, ROUTES } from '../routes'
 
 export const Route = createFileRoute('/upload')({
   component: UploadPage,
@@ -13,7 +14,7 @@ export const Route = createFileRoute('/upload')({
 async function uploadFile(file: File): Promise<void> {
   const body = new FormData()
   body.append('file', file)
-  const res = await fetch('/api/upload', { method: 'POST', body })
+  const res = await fetch(makeRoute(ROUTES.API_UPLOAD), { method: 'POST', body })
   if (!res.ok) {
     const text = await res.text()
     throw new Error(`Upload failed: ${text}`)

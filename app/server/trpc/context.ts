@@ -1,7 +1,6 @@
 import { IngestionStore } from '../db/store'
-import { IngestionWorker } from '../worker/ingestion-worker'
 
-type Singletons = { store: IngestionStore; worker: IngestionWorker }
+type Singletons = { store: IngestionStore }
 
 declare global {
   // eslint-disable-next-line no-var
@@ -13,8 +12,6 @@ function initSingletons(): Promise<Singletons> {
     globalThis.__ingestionSingletons = (async () => {
       const store = new IngestionStore()
       await store.connect()
-      const worker = new IngestionWorker(store)
-      await worker.bootstrap()
 
       const shutdown = async () => {
         await store.disconnect()
@@ -24,7 +21,7 @@ function initSingletons(): Promise<Singletons> {
       process.on('SIGINT', shutdown)
       process.on('SIGTERM', shutdown)
 
-      return { store, worker }
+      return { store }
     })()
   }
   return globalThis.__ingestionSingletons

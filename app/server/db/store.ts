@@ -18,6 +18,7 @@ const DOCUMENT_COLLECTIONS = [
   'users',
   'journeys',
   'journey_events',
+  'task_queue',
 ] as const
 
 const EDGE_COLLECTIONS = [
@@ -29,7 +30,7 @@ const EDGE_COLLECTIONS = [
   'for_book',
 ] as const
 
-const GRAPH_NAME = 'purposeai'
+const GRAPH_NAME = 'purpose-katha'
 
 const EDGE_DEFINITIONS = [
   { collection: 'ingests', from: ['ingestions'], to: ['books'] },
@@ -159,41 +160,50 @@ export class IngestionStore {
   }
 
   async deleteIngestion(id: string): Promise<void> {
-    const contentKey = (type: string) => `${id}:${type}`
+    const ingestionId = docId('ingestions', id)
+    const bookId = docId('books', id)
 
+    // Remove edges from ingests
+    await this.db.query(aql`FOR e IN ingests FILTER e._from == ${ingestionId} REMOVE e IN ingests`)
+
+    // Remove parsed_documents and their edges
     await this.db.query(aql`
-      LET ingestionId = ${docId('ingestions', id)}
-      LET bookId = ${docId('books', id)}
-
-      // Remove edges from ingests
-      FOR e IN ingests FILTER e._from == ingestionId REMOVE e IN ingests
-
-      // Remove parsed_documents and their edges
       FOR pd IN parsed_documents FILTER pd.ingestionId == ${id}
         FOR e IN parsed_from FILTER e._from == pd._id REMOVE e IN parsed_from
         REMOVE pd IN parsed_documents
+    `)
 
-      // Remove book_content and their edges
+    // Remove book_content and their edges
+    await this.db.query(aql`
       FOR bc IN book_content FILTER bc.ingestionId == ${id}
         FOR e IN has_content FILTER e._to == bc._id REMOVE e IN has_content
         REMOVE bc IN book_content
+    `)
 
-      // Remove journey_events and their edges
+    // Remove journey_events and their edges
+    await this.db.query(aql`
       FOR je IN journey_events FILTER je.bookId == ${id}
         FOR e IN logged FILTER e._to == je._id REMOVE e IN logged
         FOR e2 IN for_book FILTER e2._from == je._id REMOVE e2 IN for_book
         REMOVE je IN journey_events
-
-      // Remove reading edges pointing to this book
-      FOR e IN reading FILTER e._to == bookId REMOVE e IN reading
-
-      // Remove journeys for this book
-      FOR j IN journeys FILTER j.bookId == ${id} REMOVE j IN journeys
-
-      // Remove the book and ingestion docs
-      REMOVE ${id} IN books OPTIONS { ignoreErrors: true }
-      REMOVE ${id} IN ingestions OPTIONS { ignoreErrors: true }
     `)
+
+    // Remove reading edges pointing to this book
+    await this.db.query(aql`FOR e IN reading FILTER e._to == ${bookId} REMOVE e IN reading`)
+
+    // Remove journeys for this book
+    await this.db.query(aql`FOR j IN journeys FILTER j.bookId == ${id} REMOVE j IN journeys`)
+
+    // Remove pending/failed tasks for this ingestion
+    await this.db.query(aql`
+      FOR task IN task_queue
+      FILTER task.payload.ingestionId == ${id}
+      REMOVE task IN task_queue
+    `)
+
+    // Remove the book and ingestion docs
+    await this.db.query(aql`REMOVE ${id} IN books OPTIONS { ignoreErrors: true }`)
+    await this.db.query(aql`REMOVE ${id} IN ingestions OPTIONS { ignoreErrors: true }`)
   }
 
   async getIngestion(id: string): Promise<IngestionRecord | null> {
@@ -291,6 +301,27 @@ export class IngestionStore {
   }
 
   // ── Book Content ──
+
+  async hasBookContent(id: string, type: StoredContentType = 'full'): Promise<boolean> {
+    const contentKey = `${id}:${type}`
+    try {
+      await this.db.collection('book_content').document(contentKey, { graceful: false })
+      return true
+    } catch {
+      return false
+    }
+  }
+
+  async hasAllContentKeys(id: string, type: StoredContentType, contentKeys: string[]): Promise<boolean> {
+    const docKey = `${id}:${type}`
+    try {
+      const doc = await this.db.collection('book_content').document(docKey)
+      if (!doc.contentMap) return false
+      return contentKeys.every((key) => key in doc.contentMap)
+    } catch {
+      return false
+    }
+  }
 
   async getBookContent(id: string, type: StoredContentType = 'full'): Promise<string | null> {
     const contentKey = `${id}:${type}`
@@ -517,6 +548,20 @@ export class IngestionStore {
     const events = await cursor.all()
 
     return { state, events: events.reverse() }
+  }
+
+  // ── Task Queue ──
+
+  async enqueueTask(service: string, path: string, payload: object): Promise<string> {
+    const doc = await this.db.collection('task_queue').save({
+      service,
+      path,
+      url: `/${service}${path}`,
+      payload,
+      status: 'pending',
+      createdAt: new Date().toISOString(),
+    })
+    return doc._key
   }
 
   // ── Private helpers ──

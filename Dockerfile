@@ -1,36 +1,28 @@
-FROM node:22-bookworm-slim AS client-build
+FROM node:22-bookworm-slim AS build
 
-WORKDIR /app/client
+ARG BASE_PATH=
+ENV BASE_PATH=${BASE_PATH}
 
-COPY client/package*.json ./
-RUN npm ci
-
-COPY client/ ./
-RUN npm run build
-
-FROM node:22-bookworm-slim AS server-build
-
-WORKDIR /app/server
-
-COPY server/package*.json ./
-RUN npm ci
-
-COPY server/ ./
-COPY client/src /app/client/src
+WORKDIR /app
+COPY package*.json ./
+# COPY .env ./ # Handled via docker-compose or environment variables
+RUN npm ci --omit=dev
+COPY . .
 RUN npm run build
 
 FROM node:22-bookworm-slim AS runtime
 
 ENV NODE_ENV=production
-WORKDIR /app/server
+WORKDIR /app
 
-COPY server/package*.json ./
+COPY package*.json ./
 RUN npm ci --omit=dev
 
-COPY prompts /app/prompts
-COPY --from=client-build /app/client/dist /app/client/dist
-COPY --from=server-build /app/server/dist ./dist
+COPY --from=build /app/dist ./dist
+COPY serve.js ./serve.js
+COPY prompts ./prompts
+COPY vendor ./vendor
 
 EXPOSE 3000
 
-CMD ["node", "dist/server/src/index.js"]
+CMD ["node", "serve.js"]

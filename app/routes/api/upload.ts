@@ -6,14 +6,22 @@ export const Route = createFileRoute('/api/upload')({
   server: {
     handlers: {
       POST: async ({ request }) => {
-        const { store, worker } = await getServerSingletons()
-        const formData = await request.formData()
-        const file = formData.get('file')
-        const result = await queueIngestion(store, worker, file)
-        return new Response(JSON.stringify({ success: true, data: result }), {
-          status: 202,
-          headers: { 'content-type': 'application/json' },
-        })
+        try {
+          const { store } = await getServerSingletons()
+          const formData = await request.formData()
+          const file = formData.get('file')
+          const result = await queueIngestion(store, file)
+          return new Response(JSON.stringify({ success: true, data: result }), {
+            status: 202,
+            headers: { 'content-type': 'application/json' },
+          })
+        } catch (error) {
+          const message = error instanceof Error ? error.message : 'unknown upload failure'
+          return new Response(JSON.stringify({ error: message }), {
+            status: 400,
+            headers: { 'content-type': 'application/json' },
+          })
+        }
       },
     },
   },

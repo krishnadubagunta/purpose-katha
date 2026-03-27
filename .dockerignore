@@ -1,8 +1,8 @@
 node_modules
-client/node_modules
-server/node_modules
-client/dist
-server/dist
+dist
+uploads
+.env
 .git
+.claude
 .DS_Store
 npm-debug.log*

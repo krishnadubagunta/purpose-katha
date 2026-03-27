@@ -2,6 +2,7 @@ import { QueryClient } from '@tanstack/react-query'
 import { createRouter as createTanStackRouter } from '@tanstack/react-router'
 import { routerWithQueryClient } from '@tanstack/react-router-with-query'
 import { createTRPCOptionsProxy } from '@trpc/tanstack-react-query'
+import { getBasePath } from './base-path'
 import { routeTree } from './routeTree.gen'
 import { createTRPCVanillaClient, type AppRouter } from './trpc'
 
@@ -28,6 +29,7 @@ export function getRouter() {
   return routerWithQueryClient(
     createTanStackRouter({
       routeTree,
+      basepath: getBasePath() || undefined,
       defaultPreload: 'intent',
       context: { queryClient, trpcClient, trpcOptions },
     }),

@@ -15,6 +15,8 @@ import { Route as IndexRouteImport } from './routes/index'
 import { Route as ReaderIndexRouteImport } from './routes/reader.index'
 import { Route as ReaderBookIdRouteImport } from './routes/reader.$bookId'
 import { Route as ApiUploadRouteImport } from './routes/api/upload'
+import { Route as ApiProcessIngestionRouteImport } from './routes/api/process-ingestion'
+import { Route as ApiHealthRouteImport } from './routes/api/health'
 import { Route as ApiTrpcSplatRouteImport } from './routes/api/trpc.$'
 
 const UploadRoute = UploadRouteImport.update({
@@ -47,6 +49,16 @@ const ApiUploadRoute = ApiUploadRouteImport.update({
   path: '/api/upload',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiProcessIngestionRoute = ApiProcessIngestionRouteImport.update({
+  id: '/api/process-ingestion',
+  path: '/api/process-ingestion',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiHealthRoute = ApiHealthRouteImport.update({
+  id: '/api/health',
+  path: '/api/health',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiTrpcSplatRoute = ApiTrpcSplatRouteImport.update({
   id: '/api/trpc/$',
   path: '/api/trpc/$',
@@ -57,6 +69,8 @@ export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/library': typeof LibraryRoute
   '/upload': typeof UploadRoute
+  '/api/health': typeof ApiHealthRoute
+  '/api/process-ingestion': typeof ApiProcessIngestionRoute
   '/api/upload': typeof ApiUploadRoute
   '/reader/$bookId': typeof ReaderBookIdRoute
   '/reader/': typeof ReaderIndexRoute
@@ -66,6 +80,8 @@ export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/library': typeof LibraryRoute
   '/upload': typeof UploadRoute
+  '/api/health': typeof ApiHealthRoute
+  '/api/process-ingestion': typeof ApiProcessIngestionRoute
   '/api/upload': typeof ApiUploadRoute
   '/reader/$bookId': typeof ReaderBookIdRoute
   '/reader': typeof ReaderIndexRoute
@@ -76,6 +92,8 @@ export interface FileRoutesById {
   '/': typeof IndexRoute
   '/library': typeof LibraryRoute
   '/upload': typeof UploadRoute
+  '/api/health': typeof ApiHealthRoute
+  '/api/process-ingestion': typeof ApiProcessIngestionRoute
   '/api/upload': typeof ApiUploadRoute
   '/reader/$bookId': typeof ReaderBookIdRoute
   '/reader/': typeof ReaderIndexRoute
@@ -87,6 +105,8 @@ export interface FileRouteTypes {
     | '/'
     | '/library'
     | '/upload'
+    | '/api/health'
+    | '/api/process-ingestion'
     | '/api/upload'
     | '/reader/$bookId'
     | '/reader/'
@@ -96,6 +116,8 @@ export interface FileRouteTypes {
     | '/'
     | '/library'
     | '/upload'
+    | '/api/health'
+    | '/api/process-ingestion'
     | '/api/upload'
     | '/reader/$bookId'
     | '/reader'
@@ -105,6 +127,8 @@ export interface FileRouteTypes {
     | '/'
     | '/library'
     | '/upload'
+    | '/api/health'
+    | '/api/process-ingestion'
     | '/api/upload'
     | '/reader/$bookId'
     | '/reader/'
@@ -115,6 +139,8 @@ export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   LibraryRoute: typeof LibraryRoute
   UploadRoute: typeof UploadRoute
+  ApiHealthRoute: typeof ApiHealthRoute
+  ApiProcessIngestionRoute: typeof ApiProcessIngestionRoute
   ApiUploadRoute: typeof ApiUploadRoute
   ReaderBookIdRoute: typeof ReaderBookIdRoute
   ReaderIndexRoute: typeof ReaderIndexRoute
@@ -165,6 +191,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiUploadRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/process-ingestion': {
+      id: '/api/process-ingestion'
+      path: '/api/process-ingestion'
+      fullPath: '/api/process-ingestion'
+      preLoaderRoute: typeof ApiProcessIngestionRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/health': {
+      id: '/api/health'
+      path: '/api/health'
+      fullPath: '/api/health'
+      preLoaderRoute: typeof ApiHealthRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/trpc/$': {
       id: '/api/trpc/$'
       path: '/api/trpc/$'
@@ -179,6 +219,8 @@ const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   LibraryRoute: LibraryRoute,
   UploadRoute: UploadRoute,
+  ApiHealthRoute: ApiHealthRoute,
+  ApiProcessIngestionRoute: ApiProcessIngestionRoute,
   ApiUploadRoute: ApiUploadRoute,
   ReaderBookIdRoute: ReaderBookIdRoute,
   ReaderIndexRoute: ReaderIndexRoute,

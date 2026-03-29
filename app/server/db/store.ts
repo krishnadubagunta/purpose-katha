@@ -8,7 +8,7 @@ import {
 } from '../types/ingestion'
 import { config } from '../config'
 
-type StoredContentType = 'full' | 'abridged' | 'bite'
+type StoredContentType = 'full' | 'abridged' | 'bite' | 'meta'
 
 const DOCUMENT_COLLECTIONS = [
   'ingestions',
@@ -390,6 +390,54 @@ export class IngestionStore {
   async getGeneratedContent(id: string, type: ContentType): Promise<string | null> {
     const normalizedType = normalizeGeneratedType(type)
     return this.getBookContent(id, normalizedType)
+  }
+
+  // ── Meta Content ──
+
+  async storeMetaContent(id: string, contentMap: Record<string, string>, metaTitles: Record<string, string>): Promise<void> {
+    const createdAt = new Date().toISOString()
+    const contentKey = `${id}:meta`
+    const bookContentCol = this.db.collection('book_content')
+
+    try {
+      await bookContentCol.remove(contentKey)
+      await this.db.query(aql`
+        FOR e IN has_content
+        FILTER e._to == ${docId('book_content', contentKey)}
+        REMOVE e IN has_content
+      `)
+    } catch {
+      // didn't exist
+    }
+
+    const bcDoc = await bookContentCol.save({
+      _key: contentKey,
+      ingestionId: id,
+      type: 'meta',
+      contentMap,
+      metaTitles,
+      createdAt,
+    })
+
+    await this.db.collection('has_content').save({
+      _from: docId('books', id),
+      _to: bcDoc._id,
+    })
+  }
+
+  async replaceFullContent(id: string, contentMap: Record<string, string>): Promise<void> {
+    const contentKey = `${id}:full`
+    await this.db.collection('book_content').update(contentKey, { contentMap })
+  }
+
+  async getBookMetaTitles(id: string): Promise<Record<string, string>> {
+    const contentKey = `${id}:meta`
+    try {
+      const doc = await this.db.collection('book_content').document(contentKey)
+      return (doc.metaTitles as Record<string, string>) ?? {}
+    } catch {
+      return {}
+    }
   }
 
   // ── Journey ──

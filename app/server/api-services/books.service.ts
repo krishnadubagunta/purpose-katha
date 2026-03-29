@@ -13,7 +13,7 @@ type BookContentEntry = {
   body: string | Array<Record<string, unknown>>
 }
 
-type ReaderContentMode = 'full' | 'abridged' | 'bite'
+type ReaderContentMode = 'full' | 'abridged' | 'bite' | 'meta'
 
 type ReaderChapterWindowItem = {
   index: number
@@ -153,6 +153,67 @@ const getIngestionsCaller = async () => {
   const { getServerCaller } = await import('../trpc/router')
   const caller = await getServerCaller()
   return caller.ingestions
+}
+
+export const listChapterTitles = async (
+  store: IngestionStore,
+  bookId: string,
+): Promise<{ index: number; title: string }[]> => {
+  const fullContentJson = await store.getBookContent(bookId, 'full')
+  if (!fullContentJson) {
+    return []
+  }
+
+  const fullEntries = parseStoredContent(fullContentJson, 'full')
+  return fullEntries.map((entry, index) => ({
+    index,
+    title: chapterTitleFromBody(entry.body, index + 1),
+  }))
+}
+
+export const listMetaSections = async (
+  store: IngestionStore,
+  bookId: string,
+): Promise<{ contentKey: string; title: string }[]> => {
+  const metaTitles = await store.getBookMetaTitles(bookId)
+  if (Object.keys(metaTitles).length === 0) {
+    return []
+  }
+
+  const metaContentJson = await store.getBookContent(bookId, 'meta')
+  if (!metaContentJson) {
+    return []
+  }
+
+  const metaEntries = parseStoredContent(metaContentJson, 'meta')
+  return metaEntries.map((entry) => ({
+    contentKey: entry.contentKey,
+    title: metaTitles[entry.contentKey] ?? chapterTitleFromBody(entry.body, 0),
+  }))
+}
+
+export const getMetaSection = async (
+  store: IngestionStore,
+  bookId: string,
+  contentKey: string,
+): Promise<{ contentKey: string; title: string; body: string | Array<Record<string, unknown>> }> => {
+  const metaTitles = await store.getBookMetaTitles(bookId)
+  const metaContentJson = await store.getBookContent(bookId, 'meta')
+  if (!metaContentJson) {
+    throw new ApiServiceError('meta content not found', 'META_CONTENT_NOT_FOUND', 404)
+  }
+
+  const metaEntries = parseStoredContent(metaContentJson, 'meta')
+  const entry = metaEntries.find((e) => e.contentKey === contentKey)
+  if (!entry) {
+    throw new ApiServiceError('meta section not found', 'META_SECTION_NOT_FOUND', 404)
+  }
+
+  return {
+    contentKey: entry.contentKey,
+    title: metaTitles[entry.contentKey] ?? chapterTitleFromBody(entry.body, 0),
+    body: entry.body,
+  }
 }
 
 export const getBookChapterWindow = async (

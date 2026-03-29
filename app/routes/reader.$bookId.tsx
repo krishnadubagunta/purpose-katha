@@ -2,15 +2,15 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import {
   RiArrowLeftSLine,
   RiArrowRightSLine,
-  RiEqualizer3Line,
 } from "@remixicon/react";
 import { useQuery } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
-import { AppHeader } from "../components/AppHeader";
-import { PageFrame } from "../components/PageFrame";
 import { Button } from "../components/ui/button";
+import { ReaderHeader } from "../components/reader/ReaderHeader";
+import { ContentHeader } from "../components/reader/ContentHeader";
+import { SettingsPanel } from "../components/reader/SettingsPanel";
 
 type FontOption =
   | "Bookerly"
@@ -28,19 +28,6 @@ interface ReaderContentBlock {
   level?: number;
   items?: string[];
 }
-
-const FONT_OPTIONS: FontOption[] = [
-  "Bookerly",
-  "Literata",
-  "Palatino",
-  "Garamond",
-  "Atkinson Hyperlegible Next",
-];
-const CONTENT_TOGGLE_OPTIONS: ContentToggleOption[] = [
-  "full",
-  "abriged",
-  "bite",
-];
 
 const FONT_STACKS: Record<FontOption, string> = {
   Bookerly: '"Bookerly", "Literata", Georgia, serif',
@@ -99,7 +86,7 @@ function ReaderPage() {
   const { bookId } = Route.useParams();
   const { trpcClient, trpcOptions } = Route.useRouteContext();
 
-  const [isControlsOpen, setIsControlsOpen] = useState(false);
+  const [settingsPanelOpen, setSettingsPanelOpen] = useState(false);
   const [currentChapterIndex, setCurrentChapterIndex] = useState(0);
   const [fontFamily, setFontFamily] = useState<FontOption>("Literata");
   const [fontSizePx, setFontSizePx] = useState(21);
@@ -120,6 +107,13 @@ function ReaderPage() {
   const bookQuery = useQuery({
     ...trpcOptions.ingestions.get.queryOptions({ id: bookId }),
     staleTime: 30_000,
+    refetchOnWindowFocus: false,
+    retry: 1,
+  });
+
+  const chapterTitlesQuery = useQuery({
+    ...trpcOptions.books.listChapterTitles.queryOptions({ bookId }),
+    staleTime: 60_000,
     refetchOnWindowFocus: false,
     retry: 1,
   });
@@ -208,7 +202,7 @@ function ReaderPage() {
       window.removeEventListener("resize", onResize);
       observer.disconnect();
     };
-  }, [currentItem?.contentKey, fontSizePx, lineHeight, isControlsOpen]);
+  }, [currentItem?.contentKey, fontSizePx, lineHeight, settingsPanelOpen]);
 
   useEffect(() => {
     if (!currentItem) {
@@ -327,10 +321,6 @@ function ReaderPage() {
             100,
         )
       : 0;
-  const currentLabel =
-    data && data.totalChapters > 0
-      ? `Chapter ${data.currentIndex + 1} of ${data.totalChapters}`
-      : "No chapter loaded";
 
   const renderStructuredContent = (blocks: ReaderContentBlock[]) => {
     return blocks.map((block, index) => {
@@ -338,12 +328,12 @@ function ReaderPage() {
         const level = Math.min(6, Math.max(1, Number(block.level) || 1));
         const headingClassName =
           level === 1
-            ? "mt-8 mb-4 text-3xl font-semibold leading-tight text-zinc-900 dark:text-zinc-100"
+            ? "mt-8 mb-4 text-3xl font-semibold leading-tight text-foreground"
             : level === 2
-              ? "mt-7 mb-4 text-2xl font-semibold leading-tight text-zinc-900 dark:text-zinc-100"
+              ? "mt-7 mb-4 text-2xl font-semibold leading-tight text-foreground"
               : level === 3
-                ? "mt-6 mb-3 text-xl font-semibold leading-snug text-zinc-900 dark:text-zinc-100"
-                : "mt-5 mb-3 text-lg font-semibold leading-snug text-zinc-900 dark:text-zinc-100";
+                ? "mt-6 mb-3 text-xl font-semibold leading-snug text-foreground"
+                : "mt-5 mb-3 text-lg font-semibold leading-snug text-foreground";
 
         const Tag = `h${level}` as keyof JSX.IntrinsicElements;
         return (
@@ -365,7 +355,7 @@ function ReaderPage() {
         return (
           <ul
             key={index}
-            className="my-4 list-disc space-y-2 pl-6 text-zinc-800 marker:text-zinc-500 dark:text-zinc-200 dark:marker:text-zinc-400"
+            className="my-4 list-disc space-y-2 pl-6 text-foreground/80 marker:text-muted-foreground"
           >
             {items.map((item, itemIndex) => (
               <li key={`${index}-${itemIndex}`}>{item}</li>
@@ -382,7 +372,7 @@ function ReaderPage() {
         return (
           <blockquote
             key={index}
-            className="mx-auto my-8 max-w-prose text-center text-xl italic leading-relaxed text-zinc-700 dark:text-zinc-300"
+            className="mx-auto my-8 max-w-prose text-center text-xl italic leading-relaxed text-muted-foreground"
           >
             {block.content}
           </blockquote>
@@ -396,7 +386,7 @@ function ReaderPage() {
         return (
           <p
             key={index}
-            className="my-4 text-[1em] leading-[inherit] text-zinc-800 dark:text-zinc-200"
+            className="my-4 text-[1em] leading-[inherit] text-foreground/80"
           >
             {block.content}
           </p>
@@ -408,163 +398,46 @@ function ReaderPage() {
   };
 
   return (
-    <PageFrame>
-      <AppHeader activeRoute="library" />
+    <div className="flex h-screen flex-col bg-background text-foreground transition-colors duration-300">
+      <ReaderHeader
+        currentChapterIndex={data?.currentIndex ?? currentChapterIndex}
+        totalChapters={data?.totalChapters ?? 0}
+        currentChapterTitle={currentItem?.title ?? "Loading..."}
+        bookTitle={bookTitle}
+        chapters={chapterTitlesQuery.data ?? []}
+        contentMode={contentMode}
+        onModeChange={(mode) => {
+          setContentMode(mode);
+          setCurrentPage(1);
+          setSelectionPreview("");
+        }}
+        onChapterSelect={(index) => {
+          setCurrentChapterIndex(index);
+          setCurrentPage(1);
+          setSelectionPreview("");
+        }}
+        onSettingsOpen={() => setSettingsPanelOpen(true)}
+      />
 
-      <main className="mx-auto w-[92vw] max-w-none px-3 pb-4">
-        <section className="grid min-h-[calc(100vh-10rem)] grid-rows-[auto_minmax(0,1fr)_auto] overflow-hidden">
-          {isControlsOpen ? (
-            <div className="grid gap-2 px-4 pb-2 sm:grid-cols-2 lg:grid-cols-3">
-              <label className="flex flex-col gap-1 text-[11px] font-medium uppercase tracking-[0.15em] text-zinc-600 dark:text-zinc-300">
-                Font
-                <select
-                  className="h-9 bg-transparent px-2 text-sm normal-case text-zinc-900 dark:text-zinc-100"
-                  value={fontFamily}
-                  onChange={(event) =>
-                    setFontFamily(event.target.value as FontOption)
-                  }
-                >
-                  {FONT_OPTIONS.map((option) => (
-                    <option key={option} value={option}>
-                      {option}
-                    </option>
-                  ))}
-                </select>
-              </label>
-
-              <label className="flex flex-col gap-1 text-[11px] font-medium uppercase tracking-[0.15em] text-zinc-600 dark:text-zinc-300">
-                Font Size
-                <input
-                  className="h-9"
-                  type="range"
-                  min={16}
-                  max={30}
-                  value={fontSizePx}
-                  onChange={(event) =>
-                    setFontSizePx(Number(event.target.value))
-                  }
-                />
-              </label>
-
-              <label className="flex flex-col gap-1 text-[11px] font-medium uppercase tracking-[0.15em] text-zinc-600 dark:text-zinc-300">
-                Line Height
-                <input
-                  className="h-9"
-                  type="range"
-                  min={1.45}
-                  max={2.2}
-                  step={0.05}
-                  value={lineHeight}
-                  onChange={(event) =>
-                    setLineHeight(Number(event.target.value))
-                  }
-                />
-              </label>
-            </div>
-          ) : null}
-
-          <header className="px-4 py-2">
-            <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-3">
-              <div className="min-w-0">
-                <div className="truncate text-[11px] font-medium uppercase tracking-[0.15em] text-zinc-500 dark:text-zinc-400">
-                  {bookTitle}
-                </div>
-                <h2 className="truncate text-base font-semibold text-zinc-900 dark:text-zinc-100">
-                  {currentLabel}
-                </h2>
-              </div>
-
-              <div className="flex min-w-0 flex-col items-center gap-1">
-                <div className="text-xs text-zinc-700 dark:text-zinc-300">
-                  {progressPercent}% read
-                </div>
-                <span className="h-1 w-36 max-w-full rounded bg-zinc-200 dark:bg-zinc-700">
-                  <span
-                    className="block h-1 rounded bg-emerald-500"
-                    style={{ width: `${progressPercent}%` }}
-                  />
-                </span>
-              </div>
-
-              <div className="flex items-center justify-end gap-2">
-                <div className="inline-flex items-center gap-1 text-xs">
-                  {CONTENT_TOGGLE_OPTIONS.map((option) => (
-                    <button
-                      key={option}
-                      type="button"
-                      className={
-                        option === contentMode
-                          ? "px-2 py-1 text-zinc-900 underline underline-offset-4 dark:text-zinc-100"
-                          : "px-2 py-1 text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-200"
-                      }
-                      onClick={() => {
-                        setContentMode(option);
-                        setCurrentPage(1);
-                        setSelectionPreview("");
-                      }}
-                    >
-                      {option}
-                    </button>
-                  ))}
-                </div>
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  className="h-7 px-2 text-xs"
-                  onClick={() => setIsControlsOpen((open) => !open)}
-                >
-                  <RiEqualizer3Line size={15} />
-                </Button>
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  className="h-7 w-7 p-0"
-                  onClick={() => stepPage("prev")}
-                  disabled={
-                    !data || (data.currentIndex <= 0 && currentPage <= 1)
-                  }
-                  aria-label="Previous page"
-                >
-                  <RiArrowLeftSLine size={16} />
-                </Button>
-                <span className="min-w-18 text-center text-xs text-zinc-500 dark:text-zinc-400">
-                  {currentPage} / {pageCount}
-                </span>
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  className="h-7 w-7 p-0"
-                  onClick={() => stepPage("next")}
-                  disabled={
-                    !data ||
-                    (data.currentIndex >= data.totalChapters - 1 &&
-                      currentPage >= pageCount)
-                  }
-                  aria-label="Next page"
-                >
-                  <RiArrowRightSLine size={16} />
-                </Button>
-              </div>
-            </div>
-          </header>
-
+      <main className="flex-1 overflow-hidden">
+        <section className="grid h-full grid-rows-[minmax(0,1fr)_auto]">
           <section
             ref={contentViewportRef}
-            className="min-h-0 overflow-hidden px-4 py-2"
+            className="min-h-0 overflow-hidden px-4 py-8 md:px-8"
             onMouseUp={onTextSelection}
           >
             {chapterWindowQuery.isLoading ? (
-              <div className="mx-auto max-w-3xl p-2 text-sm text-zinc-600 dark:text-zinc-300">
+              <div className="mx-auto max-w-[700px] p-2 text-sm text-muted-foreground">
                 Loading content...
               </div>
             ) : chapterWindowQuery.error instanceof Error ? (
-              <div className="mx-auto max-w-3xl p-2 text-sm text-rose-700 dark:text-rose-300">
+              <div className="mx-auto max-w-[700px] p-2 text-sm text-destructive">
                 {chapterWindowQuery.error.message}
               </div>
             ) : currentItem ? (
               <div
                 ref={contentFlowRef}
-                className="mx-auto max-w-3xl"
+                className="mx-auto max-w-[700px]"
                 style={{
                   fontFamily: FONT_STACKS[fontFamily],
                   fontSize: `${fontSizePx}px`,
@@ -574,15 +447,17 @@ function ReaderPage() {
                   willChange: "transform",
                 }}
               >
+                <ContentHeader
+                  title={currentItem.title}
+                  mode={contentMode}
+                  body={currentItem.body}
+                  fontFamily={FONT_STACKS[fontFamily]}
+                />
+
                 {typeof currentItem.body === "string" ? (
-                  <>
-                    <h3 className="mb-5 text-[1.25rem] font-semibold leading-tight text-zinc-900 dark:text-zinc-100">
-                      {currentItem.title}
-                    </h3>
-                    <ReactMarkdown remarkPlugins={[remarkGfm]}>
-                      {currentItem.body}
-                    </ReactMarkdown>
-                  </>
+                  <ReactMarkdown remarkPlugins={[remarkGfm]}>
+                    {currentItem.body}
+                  </ReactMarkdown>
                 ) : (
                   renderStructuredContent(
                     currentItem.body as ReaderContentBlock[],
@@ -590,45 +465,77 @@ function ReaderPage() {
                 )}
               </div>
             ) : (
-              <div className="mx-auto max-w-3xl p-2 text-sm text-zinc-600 dark:text-zinc-300">
+              <div className="mx-auto max-w-[700px] p-2 text-sm text-muted-foreground">
                 No chapter content found.
               </div>
             )}
           </section>
 
-          <footer className="px-4 py-1">
-            <div className="flex flex-wrap items-center gap-2 text-[11px] text-zinc-600 dark:text-zinc-300">
-              <Button
-                size="sm"
-                variant="ghost"
-                className="h-7 px-2 text-xs"
-                disabled
-              >
-                Highlight
-              </Button>
-              <Button
-                size="sm"
-                variant="ghost"
-                className="h-7 px-2 text-xs"
-                disabled
-              >
-                Note
-              </Button>
-              <Button
-                size="sm"
-                variant="ghost"
-                className="h-7 px-2 text-xs"
-                disabled
-              >
-                Bookmark
-              </Button>
-              {selectionPreview ? (
-                <span className="truncate">Selected: "{selectionPreview}"</span>
-              ) : null}
+          {/* Bottom bar: progress + page nav */}
+          <footer className="flex items-center justify-center gap-4 border-t border-border/50 px-3 py-2 md:justify-between md:px-6">
+            <div className="flex items-center gap-2 text-xs text-muted-foreground">
+              <span>{progressPercent}%</span>
+              <span className="h-1 w-16 rounded bg-secondary md:w-24">
+                <span
+                  className="block h-1 rounded bg-primary"
+                  style={{ width: `${progressPercent}%` }}
+                />
+              </span>
             </div>
+
+            <div className="flex items-center gap-1 md:gap-2">
+              <Button
+                size="sm"
+                variant="ghost"
+                className="h-7 w-7 p-0"
+                onClick={() => stepPage("prev")}
+                disabled={
+                  !data || (data.currentIndex <= 0 && currentPage <= 1)
+                }
+                aria-label="Previous page"
+              >
+                <RiArrowLeftSLine size={16} />
+              </Button>
+              <span className="min-w-[3.5rem] text-center text-xs text-muted-foreground">
+                {currentPage} / {pageCount}
+              </span>
+              <Button
+                size="sm"
+                variant="ghost"
+                className="h-7 w-7 p-0"
+                onClick={() => stepPage("next")}
+                disabled={
+                  !data ||
+                  (data.currentIndex >= data.totalChapters - 1 &&
+                    currentPage >= pageCount)
+                }
+                aria-label="Next page"
+              >
+                <RiArrowRightSLine size={16} />
+              </Button>
+            </div>
+
+            {selectionPreview ? (
+              <span className="hidden max-w-[200px] truncate text-xs text-muted-foreground md:inline">
+                Selected: &ldquo;{selectionPreview}&rdquo;
+              </span>
+            ) : (
+              <div className="hidden md:block md:w-[200px]" />
+            )}
           </footer>
         </section>
       </main>
-    </PageFrame>
+
+      <SettingsPanel
+        open={settingsPanelOpen}
+        onClose={() => setSettingsPanelOpen(false)}
+        fontFamily={fontFamily}
+        onFontFamilyChange={setFontFamily}
+        fontSize={fontSizePx}
+        onFontSizeChange={setFontSizePx}
+        lineHeight={lineHeight}
+        onLineHeightChange={setLineHeight}
+      />
+    </div>
   );
 }

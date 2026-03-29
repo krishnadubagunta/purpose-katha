@@ -28,6 +28,47 @@ const SKIPPED_SECTION_TITLES = new Set([
   "COPYRIGHT",
   "CONTENTS",
 ]);
+
+const META_SECTION_TITLES = new Set([
+  "PREFACE",
+  "FOREWORD",
+  "INTRODUCTION",
+  "ACKNOWLEDGEMENTS",
+  "ACKNOWLEDGMENTS",
+  "TRANSLATOR'S NOTE",
+  "TRANSLATOR'S NOTES",
+  "EDITOR'S NOTE",
+  "EDITOR'S NOTES",
+  "REDACTOR'S NOTE",
+  "REDACTOR'S NOTES",
+  "AUTHOR'S NOTE",
+  "AUTHOR'S NOTES",
+  "ABOUT THE AUTHOR",
+  "ABOUT THE AUTHORS",
+  "AFTERWORD",
+  "APPENDIX",
+  "GLOSSARY",
+  "INDEX",
+  "BIBLIOGRAPHY",
+  "REFERENCES",
+  "DEDICATION",
+  "ALSO BY",
+  "OTHER BOOKS BY",
+  "COLOPHON",
+  "ENDNOTES",
+  "NOTES",
+]);
+
+const META_SECTION_PREFIXES = [
+  "APPENDIX ",
+  "TRANSLATOR'S NOTE",
+  "EDITOR'S NOTE",
+  "REDACTOR'S NOTE",
+  "AUTHOR'S NOTE",
+  "ABOUT THE AUTHOR",
+  "ALSO BY ",
+  "OTHER BOOKS BY ",
+];
 const GENERATED_CONTENT_KINDS = new Set<GeneratedContentKind>([
   "heading",
   "paragraph",
@@ -40,6 +81,19 @@ const isSkippedSectionTitle = (title: unknown): boolean => {
     typeof title === "string" &&
     SKIPPED_SECTION_TITLES.has(title.trim().toUpperCase())
   );
+};
+
+const isMetaSectionTitle = (title: unknown): boolean => {
+  if (typeof title !== "string") {
+    return false;
+  }
+
+  const normalized = title.trim().toUpperCase();
+  if (META_SECTION_TITLES.has(normalized)) {
+    return true;
+  }
+
+  return META_SECTION_PREFIXES.some((prefix) => normalized.startsWith(prefix));
 };
 
 export const extractContentMap = (
@@ -112,6 +166,102 @@ export const extractContentMap = (
   }
 
   return result;
+};
+
+export type ExtractionResult = {
+  bodyContentMap: Record<string, ParsedContentValue>;
+  metaContentMap: Record<string, ParsedContentValue>;
+  metaTitles: Record<string, string>;
+};
+
+export const extractContentAndMeta = (parsed: unknown): ExtractionResult => {
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+    return { bodyContentMap: {}, metaContentMap: {}, metaTitles: {} };
+  }
+
+  const document = parsed as { content?: unknown; toc?: unknown };
+  if (
+    !document.content ||
+    typeof document.content !== "object" ||
+    Array.isArray(document.content)
+  ) {
+    return { bodyContentMap: {}, metaContentMap: {}, metaTitles: {} };
+  }
+
+  if (!Array.isArray(document.toc)) {
+    return { bodyContentMap: {}, metaContentMap: {}, metaTitles: {} };
+  }
+
+  const contentEntries = document.content as Record<string, unknown>;
+  const bodyKeysInOrder: string[] = [];
+  const metaKeysInOrder: string[] = [];
+  const seenContentKeys = new Set<string>();
+  const metaTitles: Record<string, string> = {};
+
+  const visitSections = (sections: unknown[]): void => {
+    for (const section of sections) {
+      if (!section || typeof section !== "object" || Array.isArray(section)) {
+        continue;
+      }
+
+      const parsedSection = section as ParsedSection;
+
+      if (!isSkippedSectionTitle(parsedSection.title)) {
+        const contentRef = parsedSection.content_ref;
+        if (typeof contentRef === "number" || typeof contentRef === "string") {
+          const contentKey = String(contentRef);
+          if (
+            !seenContentKeys.has(contentKey) &&
+            contentKey in contentEntries
+          ) {
+            seenContentKeys.add(contentKey);
+
+            if (isMetaSectionTitle(parsedSection.title)) {
+              metaKeysInOrder.push(contentKey);
+              if (typeof parsedSection.title === "string") {
+                metaTitles[contentKey] = parsedSection.title.trim();
+              }
+            } else {
+              bodyKeysInOrder.push(contentKey);
+            }
+          }
+        }
+      }
+
+      if (Array.isArray(parsedSection.children)) {
+        visitSections(parsedSection.children);
+      }
+    }
+  };
+
+  visitSections(document.toc);
+
+  const buildMap = (
+    keys: string[],
+  ): Record<string, ParsedContentValue> => {
+    const result: Record<string, ParsedContentValue> = {};
+    for (const contentKey of keys) {
+      const value = contentEntries[contentKey];
+      if (typeof value === "string") {
+        result[contentKey] = value;
+        continue;
+      }
+
+      if (Array.isArray(value)) {
+        result[contentKey] = value.filter(
+          (entry): entry is ParsedContentBlock =>
+            Boolean(entry) && typeof entry === "object" && !Array.isArray(entry),
+        );
+      }
+    }
+    return result;
+  };
+
+  return {
+    bodyContentMap: buildMap(bodyKeysInOrder),
+    metaContentMap: buildMap(metaKeysInOrder),
+    metaTitles,
+  };
 };
 
 const contentValueForGeneration = (value: ParsedContentValue): string => {

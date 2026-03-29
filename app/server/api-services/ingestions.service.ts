@@ -7,7 +7,7 @@ import { ApiServiceError } from '../errors'
 import { generatedContentTypeSchema } from '../schemas/journey'
 import { buildIngestionListItems } from './ingestion-list.service'
 import { parseWithKatha } from '../services/katha'
-import { extractContentMap, enqueueChapterTasks, rebuildContentMap } from './processing.service'
+import { extractContentMap, extractContentAndMeta, enqueueChapterTasks, rebuildContentMap } from './processing.service'
 
 const allowedExtensions = new Set(['epub', 'pdf', 'docx'])
 
@@ -69,16 +69,32 @@ export const queueIngestion = async (
     const parsedJson = JSON.stringify(parsed)
     await store.storeParsedDocument(ingestionId, parsedJson)
 
-    const contentMap = extractContentMap(parsed)
-    const contentKeys = Object.keys(contentMap)
-    if (contentKeys.length === 0) {
+    const { bodyContentMap, metaContentMap, metaTitles } = extractContentAndMeta(parsed)
+    const bodyContentKeys = Object.keys(bodyContentMap)
+    if (bodyContentKeys.length === 0) {
       throw new Error('parsed document content map is empty')
+    }
+
+    // Overwrite full content with body-only keys (exclude meta sections)
+    const serializedBodyMap: Record<string, string> = {}
+    for (const [key, value] of Object.entries(bodyContentMap)) {
+      serializedBodyMap[key] = typeof value === 'string' ? value : JSON.stringify(value)
+    }
+    await store.replaceFullContent(ingestionId, serializedBodyMap)
+
+    // Store meta sections separately
+    if (Object.keys(metaContentMap).length > 0) {
+      const serializedMetaMap: Record<string, string> = {}
+      for (const [key, value] of Object.entries(metaContentMap)) {
+        serializedMetaMap[key] = typeof value === 'string' ? value : JSON.stringify(value)
+      }
+      await store.storeMetaContent(ingestionId, serializedMetaMap, metaTitles)
     }
 
     try { await unlink(tempPath) } catch { /* already removed */ }
 
     await store.updateStatus(ingestionId, 'parsed')
-    await enqueueChapterTasks(store, ingestionId, contentKeys)
+    await enqueueChapterTasks(store, ingestionId, bodyContentKeys)
   } catch (error) {
     const message = error instanceof Error ? error.message : 'unknown ingestion failure'
     try { await unlink(tempPath) } catch { /* already removed */ }
